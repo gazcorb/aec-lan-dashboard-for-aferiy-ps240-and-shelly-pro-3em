@@ -1,7 +1,7 @@
 services:
   aec-dashboard:
     build: .
-    image: ghcr.io/gazcorb/aec-lan-dashboard:latest
+    image: ghcr.io/gazcorb/aec-lan-dashboard-ps240:latest
     container_name: aec-dashboard
     restart: unless-stopped
     ports:

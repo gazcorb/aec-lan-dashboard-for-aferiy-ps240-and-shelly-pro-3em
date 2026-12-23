@@ -97,7 +97,7 @@ docker compose up -d
 ```
 
 The image runs as an unprivileged user; settings live in the `/data` volume.
-Prebuilt images are published to `ghcr.io/gazcorb/aec-lan-dashboard` on pushes to `main`
+Prebuilt images are published to `ghcr.io/gazcorb/aec-lan-dashboard-ps240` on pushes to `main`
 and version tags.
 
 ## How it works
