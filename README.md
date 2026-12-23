@@ -1,7 +1,7 @@
-# AEC LAN Dashboard
+# AEC LAN Dashboard for Aferiy PS240 & Shelly Pro 3EM
 
-A tiny, dependency-free local dashboard for **AECC / AEC Cloud** energy storage systems
-(AFERIY and other brands on the same EMS platform) with optional **Shelly Pro 3EM**
+A tiny, dependency-free local dashboard for the **Aferiy PS240** (and other **AECC / AEC Cloud**
+energy storage systems on the same EMS platform) with optional **Shelly Pro 3EM**
 grid metering.
 
 It talks directly to the EMS over the local network on TCP 8080, so there is no cloud
@@ -30,15 +30,15 @@ Browser ──HTTP──▶ server.py (this app) ──TCP 8080──▶ AECC EM
 - The EMS must be in **master mode** and reachable on your LAN (default TCP 8080)
 - A browser on the same machine, or any machine that can reach the dashboard port
 
-Tested on an AFERIY PS240 with two storage units, firmware **1.4.9.8.601**.
+Tested on an **Aferiy PS240** pair with two storage units, firmware **1.4.9.8.601**.
 Newer AECC firmware versions document a named-field control API instead of the
 numeric-register one used here — see [Compatibility](#compatibility).
 
 ## Quick start
 
 ```bash
-git clone https://github.com/gazcorb/aec-lan-dashboard.git
-cd aec-lan-dashboard
+git clone https://github.com/gazcorb/aec-lan-dashboard-for-aferiy-ps240-and-shelly-pro-3em.git
+cd aec-lan-dashboard-for-aferiy-ps240-and-shelly-pro-3em
 python3 server.py
 # open http://localhost:8090
 ```
@@ -151,4 +151,4 @@ back-to-back TCP requests — the poller spaces requests and retries each up to 
 
 MIT — see [LICENSE](LICENSE).
 
-Not affiliated with AECC, AFERIY, Shelly or Allterco. Use at your own risk.
+Not affiliated with AECC, Aferiy (PS240), Shelly or Allterco. Use at your own risk.
