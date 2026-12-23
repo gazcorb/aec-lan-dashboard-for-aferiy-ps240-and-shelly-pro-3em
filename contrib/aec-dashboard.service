@@ -1,0 +1,17 @@
+[Unit]
+Description=AEC LAN Dashboard (AFERIY / AECC EMS + Shelly)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/aec-lan-dashboard
+ExecStart=/usr/bin/python3 server.py
+Environment=PORT=8090 HOST=0.0.0.0
+Restart=always
+RestartSec=3
+# Optional: run as an unprivileged user that can write config.json in WorkingDirectory
+# User=aec
+
+[Install]
+WantedBy=multi-user.target

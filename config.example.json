@@ -1,0 +1,6 @@
+{
+  "storage_ip": "192.168.1.50",
+  "storage_port": 8080,
+  "shelly_ip": "192.168.1.60",
+  "shelly_enabled": true
+}

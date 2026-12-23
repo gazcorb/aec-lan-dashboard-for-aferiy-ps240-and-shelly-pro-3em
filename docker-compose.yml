@@ -1,0 +1,13 @@
+services:
+  aec-dashboard:
+    build: .
+    image: ghcr.io/gazcorb/aec-lan-dashboard:latest
+    container_name: aec-dashboard
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    volumes:
+      - aec-data:/data
+
+volumes:
+  aec-data:

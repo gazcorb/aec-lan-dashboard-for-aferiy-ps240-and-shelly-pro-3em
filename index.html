@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEC LAN · energy dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #141a22;
+    --panel-2: #1a222d;
+    --border: #24303d;
+    --text: #dbe4ee;
+    --muted: #7d8b9c;
+    --accent: #35c4a4;
+    --accent-dim: #1f5c50;
+    --amber: #e3b341;
+    --blue: #5aa9f5;
+    --red: #f2726f;
+    --purple: #b083f0;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 22px 20px 40px;
+    background: radial-gradient(1200px 600px at 70% -10%, #16212b 0%, var(--bg) 60%) fixed;
+    color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: .2px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .sub b { color: #b9c7d6; font-weight: 600; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px rgba(242,114,111,.15); }
+  .dot.ok { background: var(--accent); box-shadow: 0 0 0 3px rgba(53,196,164,.16); }
+  .dot.warn { background: var(--amber); box-shadow: 0 0 0 3px rgba(227,179,65,.16); }
+  .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .card {
+    background: linear-gradient(180deg, var(--panel) 0%, #12181f 100%);
+    border: 1px solid var(--border); border-radius: 12px; padding: 14px 15px;
+    position: relative; overflow: hidden;
+  }
+  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .07em; display: flex; align-items: center; gap: 6px; }
+  .card .value { font-size: 27px; font-weight: 650; margin-top: 7px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .card .value small { font-size: 13px; color: var(--muted); font-weight: 500; margin-left: 3px; }
+  .card .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .card.soc .value { color: var(--accent); }
+  .card.batt .value { color: var(--blue); }
+  .card.pv .value { color: var(--amber); }
+  .card.grid .value { color: var(--purple); }
+  .card.meter .value { color: var(--text); }
+  .socbar { height: 5px; border-radius: 3px; background: #223040; margin-top: 10px; overflow: hidden; }
+  .socbar > i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #248f79, var(--accent)); }
+  .breakdown { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .breakdown .brow { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--muted); }
+  .breakdown .brow b { color: #c6d3e0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .breakdown .bsn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .breakdown .note { font-size: 10.5px; color: #6f7f91; }
+  .row { display: grid; grid-template-columns: 1.55fr 1fr; gap: 12px; margin-top: 12px; }
+  .panel { background: linear-gradient(180deg, var(--panel) 0%, #12181f 100%); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px 16px; }
+  .panel h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #aab8c7; letter-spacing: .04em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+  .panel h2 .tag { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .chart-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: baseline; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  #chart { width: 100%; height: 190px; display: block; }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 30px 0; text-align: center; }
+  .units { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .unit { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .unit .top { display: flex; justify-content: space-between; align-items: center; }
+  .unit .sn { font-family: var(--mono); font-size: 12px; color: #b9c7d6; }
+  .unit .badge { font-size: 11px; padding: 2px 7px; border-radius: 20px; background: rgba(53,196,164,.12); color: var(--accent); border: 1px solid rgba(53,196,164,.25); }
+  .unit .badge.off { background: rgba(242,114,111,.1); color: var(--red); border-color: rgba(242,114,111,.25); }
+  .unit .big { font-size: 23px; font-weight: 650; margin: 8px 0 2px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12.5px; margin-top: 8px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 5px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 5px 6px; border-bottom: 1px solid rgba(36,48,61,.55); font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  .pill { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #1f2b38; color: #a9b7c6; }
+  .pill.on { background: rgba(53,196,164,.14); color: var(--accent); }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
+  .errbox { margin-top: 12px; border: 1px solid rgba(242,114,111,.35); background: rgba(242,114,111,.07); color: #f4b3b1; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; display: none; }
+  .errbox.show { display: block; }
+  .foot { margin-top: 16px; color: var(--muted); font-size: 11.5px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .gear { color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: 12.5px; }
+  .gear:hover { color: var(--text); border-color: #3a4a5c; }
+  .settings { max-width: 640px; }
+  .field { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; font-size: 12.5px; color: var(--muted); }
+  .field input[type=text], .field input[type=number] { background: #0d131a; border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; }
+  .field input:focus { outline: 1px solid var(--accent); }
+  .check { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; color: var(--text); font-size: 13px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+  .btns button { font: inherit; font-size: 13px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: #1b2530; color: var(--text); cursor: pointer; }
+  .btns button.primary { background: var(--accent); color: #06231d; border-color: transparent; font-weight: 600; }
+  .btns button:disabled { opacity: .5; cursor: default; }
+  .btn-link { color: var(--muted); font-size: 12.5px; text-decoration: none; margin-left: 4px; }
+  .btn-link:hover { color: var(--text); }
+  .smsg { margin-top: 12px; font-size: 12.5px; white-space: pre-line; color: var(--muted); min-height: 18px; }
+  .smsg.ok { color: var(--accent); }
+  .smsg.bad { color: var(--red); }
+  @media (max-width: 940px) {
+    .cards { grid-template-columns: repeat(3, 1fr); }
+    .row { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .cards { grid-template-columns: repeat(2, 1fr); }
+    .units { grid-template-columns: 1fr; }
+    body { padding: 14px 12px 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AEC <span>LAN</span> · dashboard</h1>
+      <div class="sub">Master <b id="devip">—</b> · firmware <b id="fw">—</b> · serial <b id="devsn">—</b> · read-only</div>
+    </div>
+    <div class="status"><span id="dot" class="dot"></span><span id="statustext">connecting…</span><a class="gear" href="#settings">⚙ Settings</a></div>
+  </header>
+
+  <div id="dash">
+  <div class="cards">
+    <div class="card soc">
+      <div class="label">Battery SOC</div>
+      <div class="value" id="soc">—<small>%</small></div>
+      <div class="socbar"><i id="socbar" style="width:0%"></i></div>
+      <div class="hint" id="socband">—</div>
+      <div class="breakdown" id="soc_bd" style="display:none"></div>
+    </div>
+    <div class="card batt">
+      <div class="label">Battery output</div>
+      <div class="value" id="batt">—<small>W</small></div>
+      <div class="hint" id="batt_hint">discharging</div>
+      <div class="breakdown" id="batt_bd" style="display:none"></div>
+    </div>
+    <div class="card pv">
+      <div class="label">PV power</div>
+      <div class="value" id="pv">—<small>W</small></div>
+      <div class="hint" id="pv_hint">total array</div>
+    </div>
+    <div class="card grid">
+      <div class="label">Grid-tied out</div>
+      <div class="value" id="gridout">—<small>W</small></div>
+      <div class="hint">devices total</div>
+    </div>
+    <div class="card meter">
+      <div class="label" id="gridlabel">Grid · Shelly 3EM</div>
+      <div class="value" id="meter">—<small>W</small></div>
+      <div class="hint" id="meter_hint">—</div>
+      <div class="hint" id="phases" style="margin-top:2px"></div>
+    </div>
+    <div class="card">
+      <div class="label">Charging</div>
+      <div class="value" id="charge">—<small>W</small></div>
+      <div class="hint" id="charge_hint">battery charge</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="panel">
+      <h2>Power history <span class="tag">last 30 min · 10 s samples</span></h2>
+      <div class="legend">
+        <span><i style="background:var(--blue)"></i>Battery out</span>
+        <span><i style="background:var(--amber)"></i>PV</span>
+        <span><i style="background:var(--purple)"></i>Grid-tied out</span>
+        <span><i style="background:var(--accent)"></i>Grid (Shelly)</span>
+        <span><i style="background:#5f7083"></i>EMS meter</span>
+      </div>
+      <canvas id="chart"></canvas>
+      <div class="empty" id="chartempty">Collecting samples…</div>
+    </div>
+
+    <div class="panel">
+      <h2>Storage units <span class="tag" id="unitcount"></span></h2>
+      <div class="units" id="units"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="panel">
+      <h2>Schedule &amp; control <span class="tag" id="ctlmeta"></span></h2>
+      <table>
+        <thead><tr><th>Window</th><th>Power</th><th>Mode</th><th>SOC band</th><th>Reg</th></tr></thead>
+        <tbody id="slots"></tbody>
+      </table>
+      <div class="muted" id="slots_note" style="margin-top:8px;font-size:12px"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Plug &amp; device</h2>
+      <div id="plug" class="muted">—</div>
+      <dl class="kv" id="devinfo" style="margin-top:14px"></dl>
+    </div>
+  </div>
+
+  <div class="errbox" id="errbox"></div>
+
+  <div class="foot">
+    <span>Source: <span class="mono">Get EnergyParameter / DeviceManagement / Energycontrolparameters</span></span>
+    <span id="pollinfo"></span>
+  </div>
+  </div>
+
+  <section id="settings" style="display:none">
+    <div class="panel settings">
+      <h2>Settings <span class="tag">saved to config.json · applies on next poll</span></h2>
+      <form id="sform" autocomplete="off">
+        <label class="field" for="s_storage_ip">Storage master (EMS) IP address
+          <input id="s_storage_ip" name="storage_ip" type="text" inputmode="decimal" placeholder="192.168.1.50" required>
+        </label>
+        <label class="field" for="s_storage_port">Storage master TCP port
+          <input id="s_storage_port" name="storage_port" type="number" min="1" max="65535" value="8080">
+        </label>
+        <div class="muted" style="font-size:12px;margin:-4px 0 6px">Storage units are read through the master EMS on this address; the units it reports are listed on the dashboard.</div>
+        <label class="check"><input id="s_shelly_enabled" type="checkbox"> Use Shelly Pro 3EM for grid power</label>
+        <label class="field" for="s_shelly_ip">Shelly device IP address
+          <input id="s_shelly_ip" name="shelly_ip" type="text" inputmode="decimal" placeholder="192.168.1.60">
+        </label>
+        <div class="btns">
+          <button type="submit" class="primary" id="s_save">Save</button>
+          <button type="button" id="s_test">Test connection</button>
+          <a class="btn-link" href="#">← Back to dashboard</a>
+        </div>
+      </form>
+      <div id="smsg" class="smsg"></div>
+      <div class="muted" style="font-size:11px;margin-top:14px">Config file: <span class="mono" id="s_path">—</span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const nf = (v, d = 0) => (v === null || v === undefined || Number.isNaN(v)) ? '—' : Number(v).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const sign = v => (v === null || v === undefined) ? '—' : ((v > 0 ? '+' : '') + nf(v, 1));
+let lastData = null;
+
+function setBreakdown(el, list, fmt, note) {
+  el.innerHTML = '';
+  if (!list || list.length < 2) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  for (const u of list) {
+    const row = document.createElement('div');
+    row.className = 'brow';
+    const sn = document.createElement('span');
+    sn.className = 'bsn';
+    sn.textContent = u.sn || ('Unit ' + u.dev);
+    sn.title = sn.textContent;
+    const val = document.createElement('b');
+    val.textContent = fmt(u);
+    row.appendChild(sn); row.appendChild(val);
+    el.appendChild(row);
+  }
+  if (note) {
+    const n = document.createElement('div');
+    n.className = 'note';
+    n.textContent = note;
+    el.appendChild(n);
+  }
+}
+
+function fmtTime(ts) {
+  return new Date(ts * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+}
+
+function render(d) {
+  lastData = d;
+  const snap = d.snapshot || {};
+  const s = snap.summary || {};
+  const c = snap.control || {};
+  const dev = snap.device || {};
+
+  $('devip').textContent = d.device_ip || '—';
+  $('fw').textContent = dev.firmware || '—';
+  $('devsn').textContent = dev.serial || '—';
+
+  const ok = d.ok && s.meter_w !== undefined;
+  const dot = $('dot');
+  dot.className = 'dot ' + (ok ? 'ok' : (snap.summary ? 'warn' : ''));
+  $('statustext').textContent = ok
+    ? 'live · updated ' + fmtTime(snap.ts || d.last_good || Date.now()/1000)
+    : (snap.summary ? 'partial · updated ' + fmtTime(snap.ts) : 'device unreachable');
+
+  $('soc').innerHTML = nf(s.soc, 0) + '<small>%</small>';
+  $('socbar').style.width = Math.max(0, Math.min(100, s.soc || 0)) + '%';
+  $('socband').textContent = (c.min_soc !== undefined && c.min_soc !== null ? 'band ' + c.min_soc + '–' + c.max_soc + ' %' : '');
+  $('batt').innerHTML = nf(s.battery_out_w, 0) + '<small>W</small>';
+  $('batt_hint').textContent = (s.charge_w > 0) ? 'charging ' + nf(s.charge_w, 0) + ' W' : 'discharging';
+  $('pv').innerHTML = nf(s.pv_w, 0) + '<small>W</small>';
+  $('gridout').innerHTML = nf(s.grid_out_w, 0) + '<small>W</small>';
+  $('gridlabel').textContent = snap.grid ? 'Grid · Shelly 3EM' : 'Grid meter (EMS)';
+  const g = snap.grid || {};
+  const gridW = (g.total_w !== undefined && g.total_w !== null) ? g.total_w : s.meter_w;
+  $('meter').innerHTML = sign(gridW) + '<small>W</small>';
+  $('meter_hint').textContent = gridW > 0 ? 'importing' : (gridW < 0 ? 'exporting' : 'balanced');
+  $('phases').textContent = (g.phases || []).map(p => `${p.phase} ${nf(p.w, 1)}`).join(' · ') + ((g.phases || []).length ? ' W' : '');
+  $('charge').innerHTML = nf(s.charge_w, 0) + '<small>W</small>';
+  if (s.pv_w > 0) $('pv_hint').textContent = 'total array';
+
+  // storage units
+  const units = $('units');
+  units.innerHTML = '';
+  const list = snap.storage || [];
+
+  // per-unit breakdowns on the aggregate cards (only when >1 storage unit)
+  setBreakdown($('soc_bd'), list, u => nf(u.soc, 0) + ' %');
+  setBreakdown($('batt_bd'), list, u => nf(u.discharge_w, 0) + ' W');
+
+  $('unitcount').textContent = list.length ? list.length + ' online' : '';
+  for (const u of list) {
+    const el = document.createElement('div');
+    el.className = 'unit';
+    el.innerHTML = `
+      <div class="top"><span class="sn">${u.sn || '—'}</span>
+        <span class="badge ${u.status == 1 ? '' : 'off'}">${u.status == 1 ? 'ON' : 'off'}</span></div>
+      <div class="big">${nf(u.soc, 0)}%</div>
+      <div class="socbar" style="margin-top:2px"><i style="width:${Math.max(0, Math.min(100, u.soc || 0))}%"></i></div>
+      <dl class="kv">
+        <dt>Discharging</dt><dd>${nf(u.discharge_w, 1)} W</dd>
+        <dt>AC in</dt><dd>${nf(u.ac_in_w, 1)} W</dd>
+        <dt>PV charge</dt><dd>${nf(u.pv_chg_w, 1)} W</dd>
+        <dt>Battery charge</dt><dd>${nf(u.battery_chg_w, 1)} W</dd>
+      </dl>`;
+    units.appendChild(el);
+  }
+  if (!list.length) units.innerHTML = '<div class="empty">No storage units in response.</div>';
+
+  // slots
+  const slots = c.slots || [];
+  const enabled = slots.filter(x => x.enable);
+  $('ctlmeta').textContent = c.ems_enabled
+    ? 'EMS ' + (c.schedule_mode == 3 ? 'self-consumption' : (c.schedule_mode == 6 ? 'custom' : 'mode ' + c.schedule_mode)) + ' · AI chg ' + (c.ai_charge ? 'on' : 'off') + ' · AI dis ' + (c.ai_discharge ? 'on' : 'off')
+    : 'EMS disabled';
+  const tb = $('slots');
+  tb.innerHTML = '';
+  for (const x of enabled) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${x.start}–${x.end}</td><td>${nf(x.power_w, 0)} W</td><td><span class="pill">mode ${x.mode}</span></td>
+      <td>${x.max_soc ?? '—'} / ${x.min_soc ?? '—'} %</td><td class="mono muted">${x.reg}</td>`;
+    tb.appendChild(tr);
+  }
+  if (!enabled.length) tb.innerHTML = '<tr><td colspan="5" class="muted">No enabled slots.</td></tr>';
+  $('slots_note').textContent = `${enabled.length} of ${slots.length} slots enabled · slot power is the signed setpoint (positive = discharge, negative = charge)`;
+
+  // plug
+  const plugs = snap.plugs || [];
+  const plugEl = $('plug');
+  if (plugs.length) {
+    plugEl.innerHTML = plugs.map(p => `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span class="mono">${p.name || 'Plug'} · ${p.sn}</span>
+        <span class="badge" style="font-size:11px;padding:2px 7px;border-radius:20px;${p.status == 1 ? 'background:rgba(53,196,164,.12);color:var(--accent);border:1px solid rgba(53,196,164,.25)' : 'background:#1f2b38;color:var(--muted);border:1px solid var(--border)'}">${p.status == 1 ? 'ON' : 'OFF'}</span>
+      </div>
+      <dl class="kv">
+        <dt>Power</dt><dd>${nf(p.power_w, 1)} W</dd>
+        <dt>Voltage</dt><dd>${nf(p.voltage_v, 1)} V</dd>
+        <dt>Current</dt><dd>${nf(p.current_a, 2)} A</dd>
+        <dt>Rated</dt><dd>${nf(p.rated_w, 0)} W</dd>
+      </dl>`).join('');
+  } else {
+    plugEl.innerHTML = '<span class="muted">No plugs reported.</span>';
+  }
+
+  $('devinfo').innerHTML = `
+    <dt>Firmware</dt><dd>${dev.firmware || '—'}</dd>
+    <dt>Model reg 2</dt><dd>${dev.reg2 || '—'}</dd>
+    <dt>Ver reg 9</dt><dd>${dev.reg9 || '—'}</dd>
+    <dt>Build</dt><dd>${dev.build || '—'}</dd>
+    <dt>Wi-Fi RSSI</dt><dd>${dev.rssi_dbm || '—'} dBm</dd>
+    <dt>EMS meter</dt><dd>${sign(s.meter_w)} W</dd>
+    <dt>Grid import</dt><dd>${nf(g.import_kwh, 1)} kWh</dd>
+    <dt>Grid export</dt><dd>${nf(g.export_kwh, 1)} kWh</dd>
+    <dt>Grid freq</dt><dd>${nf(g.freq_hz, 1)} Hz</dd>
+    <dt>Max feed</dt><dd>${c.max_feed_w !== undefined && c.max_feed_w !== null ? c.max_feed_w + ' W' : '—'}</dd>
+    <dt>Limit string</dt><dd class="mono">${c.limit_string || '—'}</dd>`;
+
+  // errors
+  const errs = snap.errors || [];
+  const eb = $('errbox');
+  eb.className = 'errbox' + (errs.length ? ' show' : '');
+  eb.textContent = errs.length ? 'Read errors: ' + errs.join(' | ') : '';
+  $('pollinfo').textContent = 'poll ' + (d.poll_seconds || '—') + ' s · ' + (d.history || []).length + ' samples';
+
+  drawChart(d.history || []);
+}
+
+function drawChart(hist) {
+  const cv = $('chart');
+  const empty = $('chartempty');
+  const now = Math.floor(Date.now() / 1000);
+  const pts = hist.filter(p => p.t >= now - 1800);
+  if (pts.length < 2) { empty.style.display = 'block'; cv.style.display = 'none'; return; }
+  empty.style.display = 'none'; cv.style.display = 'block';
+
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = {l: 38, r: 8, t: 8, b: 20};
+  const iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
+  const series = [
+    {key: 'batt', color: '#5aa9f5'},
+    {key: 'pv', color: '#e3b341'},
+    {key: 'grid', color: '#b083f0'},
+    {key: 'grid_live', color: '#35c4a4'},
+    {key: 'meter', color: '#5f7083'},
+  ];
+  let lo = Infinity, hi = -Infinity;
+  for (const p of pts) for (const s of series) {
+    const v = p[s.key];
+    if (v === null || v === undefined) continue;
+    lo = Math.min(lo, v); hi = Math.max(hi, v);
+  }
+  if (!isFinite(lo)) return;
+  lo = Math.min(lo, 0); hi = Math.max(hi, 0);
+  const span = Math.max(50, hi - lo);
+  const padY = span * 0.12;
+  lo -= padY; hi += padY;
+  const x = t => pad.l + (t - pts[0].t) / Math.max(1, pts[pts.length - 1].t - pts[0].t) * iw;
+  const y = v => pad.t + (1 - (v - lo) / (hi - lo)) * ih;
+
+  ctx.strokeStyle = '#1e2732'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#7d8b9c'; ctx.font = '10px system-ui, sans-serif';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const v = lo + (hi - lo) * i / ticks;
+    const yy = Math.round(y(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(w - pad.r, yy); ctx.stroke();
+    ctx.fillText(Math.round(v) + 'W', pad.l - 5, yy);
+  }
+  // zero line
+  if (lo < 0 && hi > 0) {
+    ctx.strokeStyle = '#3a4a5c'; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(pad.l, y(0)); ctx.lineTo(w - pad.r, y(0)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // times
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#7d8b9c';
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  for (let i = 0; i <= 3; i++) {
+    const tt = t0 + (t1 - t0) * i / 3;
+    ctx.fillText(new Date(tt * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}), x(tt), h - 14);
+  }
+  // lines
+  for (const s of series) {
+    ctx.strokeStyle = s.color; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let started = false;
+    for (const p of pts) {
+      const v = p[s.key];
+      if (v === null || v === undefined) { started = false; continue; }
+      const px = x(p.t), py = y(v);
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+}
+
+async function refresh() {
+  try {
+    const r = await fetch('/api/snapshot', {cache: 'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    render(await r.json());
+  } catch (e) {
+    $('dot').className = 'dot';
+    $('statustext').textContent = 'backend unreachable: ' + e.message;
+  }
+}
+
+// ---- settings view -------------------------------------------------------
+function route() {
+  const onSettings = location.hash === '#settings';
+  $('dash').style.display = onSettings ? 'none' : '';
+  $('settings').style.display = onSettings ? '' : 'none';
+  if (onSettings) loadSettings();
+}
+function settingsPayload() {
+  return {
+    storage_ip: $('s_storage_ip').value.trim(),
+    storage_port: parseInt($('s_storage_port').value, 10) || 8080,
+    shelly_ip: $('s_shelly_ip').value.trim(),
+    shelly_enabled: $('s_shelly_enabled').checked,
+  };
+}
+function setSmsg(text, ok) {
+  const el = $('smsg');
+  el.textContent = text;
+  el.className = 'smsg ' + (ok === true ? 'ok' : (ok === false ? 'bad' : ''));
+}
+async function loadSettings() {
+  try {
+    const r = await fetch('/api/settings', {cache: 'no-store'});
+    const d = await r.json();
+    const s = d.settings || {};
+    $('s_storage_ip').value = s.storage_ip || '';
+    $('s_storage_port').value = s.storage_port || 8080;
+    $('s_shelly_ip').value = s.shelly_ip || '';
+    $('s_shelly_enabled').checked = !!s.shelly_enabled;
+    $('s_path').textContent = d.config_path || '';
+  } catch (e) {
+    setSmsg('Could not load settings: ' + e.message, false);
+  }
+}
+async function postJson(url, body) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+async function saveSettings(ev) {
+  ev.preventDefault();
+  setSmsg('Saving…');
+  try {
+    await postJson('/api/settings', settingsPayload());
+    setSmsg('Saved. Polling the new address now — returning to dashboard…', true);
+    setTimeout(() => { location.hash = ''; }, 900);
+  } catch (e) {
+    setSmsg('Save failed: ' + e.message, false);
+  }
+}
+async function testSettings() {
+  setSmsg('Testing…');
+  $('s_test').disabled = true;
+  try {
+    const d = await postJson('/api/settings/test', settingsPayload());
+    const line = (label, r) => `${label}: ${r ? (r.ok ? 'OK — ' : 'FAIL — ') + (r.detail || '') : 'not tested'}`;
+    const allOk = !!(d.storage && d.storage.ok && d.shelly && d.shelly.ok);
+    setSmsg(line('Storage master', d.storage) + '\n' + line('Shelly', d.shelly), allOk);
+  } catch (e) {
+    setSmsg('Test failed: ' + e.message, false);
+  } finally {
+    $('s_test').disabled = false;
+  }
+}
+$('sform').addEventListener('submit', saveSettings);
+$('s_test').addEventListener('click', testSettings);
+window.addEventListener('hashchange', route);
+
+route();
+if (location.hash !== '#settings') refresh();
+setInterval(() => { if (location.hash !== '#settings') refresh(); }, 5000);
+window.addEventListener('resize', () => { if (lastData) drawChart(lastData.history || []); });
+</script>
+</body>
+</html>
