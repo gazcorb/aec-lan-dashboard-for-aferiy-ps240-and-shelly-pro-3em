@@ -43,7 +43,7 @@ python3 server.py
 # open http://localhost:8090
 ```
 
-On first run click **⚙ Settings** and enter:
+On first run the dashboard opens the **Setup** page automatically and asks for:
 
 | Field | Meaning |
 |---|---|

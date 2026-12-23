@@ -446,6 +446,7 @@ class Handler(BaseHTTPRequestHandler):
                     "device_ip": cfg["storage_ip"],
                     "shelly_ip": cfg["shelly_ip"],
                     "shelly_enabled": cfg["shelly_enabled"],
+                    "configured": os.path.exists(CONFIG_PATH),
                     "poll_seconds": POLL_SECONDS,
                     "snapshot": STATE["snapshot"],
                     "history": list(STATE["history"]),
@@ -453,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(data).encode("utf-8"), "application/json")
             return
         if path == "/api/settings":
-            self._send(200, json.dumps({"settings": get_config(), "defaults": DEFAULT_CONFIG, "config_path": CONFIG_PATH}).encode("utf-8"), "application/json")
+            self._send(200, json.dumps({"settings": get_config(), "defaults": DEFAULT_CONFIG, "config_path": CONFIG_PATH, "configured": os.path.exists(CONFIG_PATH)}).encode("utf-8"), "application/json")
             return
         if path in ("/", "/index.html"):
             try:

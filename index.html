@@ -104,6 +104,8 @@
   .btn-link { color: var(--muted); font-size: 12.5px; text-decoration: none; margin-left: 4px; }
   .btn-link:hover { color: var(--text); }
   .smsg { margin-top: 12px; font-size: 12.5px; white-space: pre-line; color: var(--muted); min-height: 18px; }
+  .firstrun { margin: 4px 0 6px; padding: 10px 12px; border: 1px solid rgba(53,196,164,.35); background: rgba(53,196,164,.08); border-radius: 9px; font-size: 12.5px; line-height: 1.5; color: #c6d5e2; }
+  .firstrun b { color: var(--accent); }
   .smsg.ok { color: var(--accent); }
   .smsg.bad { color: var(--red); }
   @media (max-width: 940px) {
@@ -212,7 +214,10 @@
 
   <section id="settings" style="display:none">
     <div class="panel settings">
-      <h2>Settings <span class="tag">saved to config.json · applies on next poll</span></h2>
+      <h2 id="settings_title">Settings <span class="tag">saved to config.json · applies on next poll</span></h2>
+      <div id="firstrun" class="firstrun" style="display:none">
+        <b>First-time setup.</b> Enter the IP addresses of your storage master (EMS) and, if you have one, your Shelly Pro 3EM. Save to start the dashboard.
+      </div>
       <form id="sform" autocomplete="off">
         <label class="field" for="s_storage_ip">Storage master (EMS) IP address
           <input id="s_storage_ip" name="storage_ip" type="text" inputmode="decimal" placeholder="192.168.1.50" required>
@@ -480,11 +485,27 @@ async function refresh() {
 }
 
 // ---- settings view -------------------------------------------------------
-function route() {
-  const onSettings = location.hash === '#settings';
+let isConfigured = true;
+let settingsLoaded = false;
+
+function applyView(onSettings) {
   $('dash').style.display = onSettings ? 'none' : '';
   $('settings').style.display = onSettings ? '' : 'none';
-  if (onSettings) loadSettings();
+  $('firstrun').style.display = isConfigured ? 'none' : '';
+  $('settings_title').innerHTML = isConfigured
+    ? 'Settings <span class="tag">saved to config.json · applies on next poll</span>'
+    : 'Setup <span class="tag">first-time setup · enter device IPs to start</span>';
+}
+
+async function route() {
+  if (!settingsLoaded) await loadSettings();
+  let onSettings = location.hash === '#settings';
+  if (!isConfigured && !onSettings) {
+    history.replaceState(null, '', '#settings');
+    onSettings = true;
+  }
+  applyView(onSettings);
+  if (onSettings) await loadSettings();
 }
 function settingsPayload() {
   return {
@@ -509,7 +530,11 @@ async function loadSettings() {
     $('s_shelly_ip').value = s.shelly_ip || '';
     $('s_shelly_enabled').checked = !!s.shelly_enabled;
     $('s_path').textContent = d.config_path || '';
+    isConfigured = d.configured !== false;
+    settingsLoaded = true;
+    applyView(location.hash === '#settings' || !isConfigured);
   } catch (e) {
+    settingsLoaded = true;
     setSmsg('Could not load settings: ' + e.message, false);
   }
 }
@@ -524,8 +549,10 @@ async function saveSettings(ev) {
   setSmsg('Saving…');
   try {
     await postJson('/api/settings', settingsPayload());
+    isConfigured = true;
+    applyView(true);
     setSmsg('Saved. Polling the new address now — returning to dashboard…', true);
-    setTimeout(() => { location.hash = ''; }, 900);
+    setTimeout(() => { location.hash = ''; applyView(false); refresh(); }, 900);
   } catch (e) {
     setSmsg('Save failed: ' + e.message, false);
   }
@@ -548,8 +575,9 @@ $('sform').addEventListener('submit', saveSettings);
 $('s_test').addEventListener('click', testSettings);
 window.addEventListener('hashchange', route);
 
-route();
-if (location.hash !== '#settings') refresh();
+route().then(() => {
+  if (location.hash !== '#settings') refresh();
+});
 setInterval(() => { if (location.hash !== '#settings') refresh(); }, 5000);
 window.addEventListener('resize', () => { if (lastData) drawChart(lastData.history || []); });
 </script>
